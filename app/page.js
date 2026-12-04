@@ -545,6 +545,64 @@ function HighlightCard({ item, onOpen }) {
   );
 }
 
+function PopupMediaPlayer({ item, thumb }) {
+  const src = item.media || item.url || "";
+  const [ratio, setRatio] = useState(null);
+
+  const ytMatch = String(src).match(
+    /(?:youtu\.be\/|youtube\.com\/(?:watch\?.*v=|embed\/|v\/|shorts\/))([A-Za-z0-9_-]{6,})/
+  );
+
+  if (ytMatch?.[1]) {
+    return (
+      <div className="mx-auto aspect-video w-full max-w-xl overflow-hidden rounded-xl bg-black">
+        <iframe
+          className="h-full w-full"
+          src={`https://www.youtube-nocookie.com/embed/${ytMatch[1]}?autoplay=1&rel=0`}
+          title={item.title}
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+        />
+      </div>
+    );
+  }
+
+  if (isVideoItem(item) && src) {
+    const isPortrait = ratio && ratio < 1;
+    return (
+      <div
+        className={`mx-auto overflow-hidden rounded-xl ${
+          isPortrait ? "max-w-[340px]" : "w-full max-w-xl"
+        }`}
+      >
+        <video
+          src={src}
+          poster={thumb || undefined}
+          controls
+          autoPlay
+          playsInline
+          onLoadedMetadata={(e) => {
+            const vw = e.currentTarget.videoWidth;
+            const vh = e.currentTarget.videoHeight;
+            if (vw && vh) setRatio(vw / vh);
+          }}
+          className="block max-h-[65vh] w-full object-contain"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-xl overflow-hidden rounded-xl">
+      <img
+        src={thumb || src}
+        alt={item.title}
+        className="block max-h-[65vh] w-full object-contain"
+      />
+    </div>
+  );
+}
+
 function FeaturedHighlightsSection({ features = [], fmt }) {
   const [selected, setSelected] = useState(null);
 
@@ -556,43 +614,6 @@ function FeaturedHighlightsSection({ features = [], fmt }) {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [selected]);
-
-  const renderPopupMedia = (item, thumb) => {
-    const src = item.media || item.url || "";
-    const ytMatch = String(src).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?.*v=|embed\/|v\/|shorts\/))([A-Za-z0-9_-]{6,})/);
-    if (ytMatch?.[1]) {
-      return (
-        <div className="aspect-video w-full overflow-hidden rounded-xl bg-black">
-          <iframe
-            className="h-full w-full"
-            src={`https://www.youtube-nocookie.com/embed/${ytMatch[1]}?autoplay=1&rel=0`}
-            title={item.title}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-          />
-        </div>
-      );
-    }
-    if (isVideoItem(item) && src) {
-      return (
-        <div className="w-full overflow-hidden rounded-xl bg-black">
-          <video
-            src={src}
-            poster={thumb || undefined}
-            controls
-            autoPlay
-            playsInline
-            className="max-h-[380px] w-full object-contain"
-          />
-        </div>
-      );
-    }
-    return (
-      <div className="w-full overflow-hidden rounded-xl bg-black">
-        <img src={thumb || src} alt={item.title} className="max-h-[380px] w-full object-contain" />
-      </div>
-    );
-  };
 
   return (
     <>
@@ -622,7 +643,7 @@ function FeaturedHighlightsSection({ features = [], fmt }) {
             aria-modal="true"
             aria-label={selected.title}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#36275f] bg-panel p-5 shadow-2xl"
+            className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#36275f] bg-panel p-5 shadow-2xl"
           >
             <div className="mb-3 flex items-start justify-between gap-3">
               <div>
@@ -650,7 +671,7 @@ function FeaturedHighlightsSection({ features = [], fmt }) {
               </button>
             </div>
 
-            {renderPopupMedia(selected, selected._thumb)}
+            <PopupMediaPlayer item={selected} thumb={selected._thumb} />
 
             {selected.description && (
               <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-slate-300">
@@ -692,9 +713,7 @@ function MovingCar() {
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-40 overflow-hidden" aria-hidden="true">
       <div className="hero-road" />
-      <div className="drive absolute bottom-[33px] left-0">
-        <CarRig className="hero-rig origin-bottom scale-75 md:scale-90" />
-      </div>
+      <div className="drive absolute bottom-[33px] left-0"><CarRig className="hero-rig" /></div>
     </div>
   );
 }
