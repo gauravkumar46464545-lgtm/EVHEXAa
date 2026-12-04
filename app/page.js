@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import Media from "@/components/Media";
 import CarRig from "@/components/CarRig";
 import { EvShowcase, CompareEvs } from "@/components/EvSections";
 import ThemeMenu from "@/components/ThemeMenu";
@@ -122,20 +121,7 @@ export default function Home() {
 
         {msg && <p className="mx-auto mt-4 max-w-6xl px-4 text-sm text-red-400" role="alert">{msg}</p>}
 
-        <section id="features" className="mx-auto max-w-6xl px-4 py-6">
-          <h2 className="font-display text-3xl font-semibold">Featured highlights</h2>
-          {!features.length && <p className="mt-3 text-slate-500">No highlights yet. The admin can add the first one.</p>}
-          <div className="mt-4 grid grid-cols-2 items-start gap-3 md:grid-cols-3 lg:grid-cols-4">
-            {features.map((f) => (
-              <article key={f._id} className="overflow-hidden rounded-lg border border-[#251a45] bg-panel">
-                <Media src={f.media} type={f.mediaType} w={f.mediaW} h={f.mediaH} alt={f.title} />
-                <div className="p-3"><span className="rounded bg-hexa/15 px-1.5 py-0.5 text-[11px] text-hexa">{f.badge}</span>
-                  <h3 className="mt-1.5 font-display text-base font-semibold leading-snug">{f.title}</h3>
-                  <p className="mt-1 line-clamp-2 text-xs text-slate-400">{f.description}</p>
-                  <p className="mt-2 text-[11px] text-slate-500">{fmt(f.createdAt)}</p></div>
-              </article>))}
-          </div>
-        </section>
+        <FeaturedHighlightsSection features={features} fmt={fmt} />
 
         <section id="articles" className="mx-auto max-w-6xl px-4 py-14">
           <h2 className="font-display text-3xl font-semibold">Latest articles</h2>
@@ -350,7 +336,7 @@ function HeroNewsBoard({ news = [] }) {
           </>
         )}
 
-        {/* Car & Road As-Is */}
+        {/* Car & Road */}
         <MovingCar />
       </section>
 
@@ -412,6 +398,272 @@ function HeroNewsBoard({ news = [] }) {
   );
 }
 
+/* ---------------- Featured Highlights (Title + Headline on Card, Popup with Video & Publish Date) ---------------- */
+function extractVideoFrame(src) {
+  return new Promise((resolve) => {
+    if (!src || typeof document === "undefined") return resolve("");
+    const video = document.createElement("video");
+    video.crossOrigin = "anonymous";
+    video.preload = "metadata";
+    video.muted = true;
+    video.playsInline = true;
+    video.src = src;
+
+    let done = false;
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      resolve(val || "");
+    };
+
+    const timeout = setTimeout(() => finish(""), 4000);
+
+    video.addEventListener("loadedmetadata", () => {
+      const targetTime = Math.min(0.6, Math.max(0.1, (video.duration || 1) * 0.1));
+      video.currentTime = targetTime;
+    });
+
+    video.addEventListener("seeked", () => {
+      try {
+        const w = video.videoWidth || 480;
+        const h = video.videoHeight || 270;
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(video, 0, 0, w, h);
+        clearTimeout(timeout);
+        finish(canvas.toDataURL("image/jpeg", 0.8));
+      } catch {
+        clearTimeout(timeout);
+        finish("");
+      }
+    });
+
+    video.addEventListener("error", () => {
+      clearTimeout(timeout);
+      finish("");
+    });
+  });
+}
+
+function isVideoItem(f) {
+  const src = f?.media || f?.url || "";
+  return f?.mediaType === "video" || /\.(mp4|webm|ogg|mov)(\?|$)/i.test(src) || /youtube\.com|youtu\.be/i.test(src);
+}
+
+function getYouTubeThumb(url = "") {
+  const m = String(url).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?.*v=|embed\/|v\/|shorts\/))([A-Za-z0-9_-]{6,})/);
+  return m ? `https://img.youtube.com/vi/${m[1]}/hqdefault.jpg` : "";
+}
+
+function HighlightCard({ item, onOpen }) {
+  const mediaUrl = item.media || item.url || "";
+  const isVid = isVideoItem(item);
+  const [thumb, setThumb] = useState(
+    item.thumbnail || item.poster || (!isVid ? mediaUrl : "") || getYouTubeThumb(mediaUrl)
+  );
+  const [extracting, setExtracting] = useState(false);
+
+  const handleExtractThumb = async (e) => {
+    e.stopPropagation();
+    if (!mediaUrl || extracting) return;
+    setExtracting(true);
+    const yt = getYouTubeThumb(mediaUrl);
+    if (yt) {
+      setThumb(yt);
+      setExtracting(false);
+      return;
+    }
+    const frame = await extractVideoFrame(mediaUrl);
+    if (frame) setThumb(frame);
+    setExtracting(false);
+  };
+
+  useEffect(() => {
+    let active = true;
+    if (!thumb && isVid && mediaUrl) {
+      const yt = getYouTubeThumb(mediaUrl);
+      if (yt) {
+        setThumb(yt);
+        return;
+      }
+      extractVideoFrame(mediaUrl).then((frame) => {
+        if (active && frame) setThumb(frame);
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [thumb, isVid, mediaUrl]);
+
+  return (
+    <article
+      onClick={() => onOpen(item, thumb)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => e.key === "Enter" && onOpen(item, thumb)}
+      className="group cursor-pointer overflow-hidden rounded-lg border border-[#251a45] bg-panel transition hover:border-volt"
+    >
+      <div className="relative h-32 w-full overflow-hidden bg-panel">
+        {thumb ? (
+          <img
+            src={thumb}
+            alt={item.title}
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+            loading="lazy"
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center bg-[#191336] text-xs text-slate-400">
+            EV Highlight
+          </div>
+        )}
+
+        {isVid && (
+          <button
+            type="button"
+            onClick={handleExtractThumb}
+            title="Extract thumbnail from video"
+            className="absolute right-1.5 top-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white hover:bg-volt hover:text-black"
+          >
+            {extracting ? "..." : "Thumb"}
+          </button>
+        )}
+      </div>
+
+      <div className="p-2.5">
+        <h3 className="line-clamp-1 font-display text-sm font-bold leading-tight text-white group-hover:text-volt">
+          {item.title}
+        </h3>
+        {item.description && (
+          <p className="mt-1 line-clamp-2 text-xs leading-snug text-slate-400">
+            {item.description}
+          </p>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function FeaturedHighlightsSection({ features = [], fmt }) {
+  const [selected, setSelected] = useState(null);
+
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setSelected(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selected]);
+
+  const renderPopupMedia = (item, thumb) => {
+    const src = item.media || item.url || "";
+    const ytMatch = String(src).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?.*v=|embed\/|v\/|shorts\/))([A-Za-z0-9_-]{6,})/);
+    if (ytMatch?.[1]) {
+      return (
+        <div className="aspect-video w-full overflow-hidden rounded-xl bg-black">
+          <iframe
+            className="h-full w-full"
+            src={`https://www.youtube-nocookie.com/embed/${ytMatch[1]}?autoplay=1&rel=0`}
+            title={item.title}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
+        </div>
+      );
+    }
+    if (isVideoItem(item) && src) {
+      return (
+        <div className="w-full overflow-hidden rounded-xl bg-black">
+          <video
+            src={src}
+            poster={thumb || undefined}
+            controls
+            autoPlay
+            playsInline
+            className="max-h-[380px] w-full object-contain"
+          />
+        </div>
+      );
+    }
+    return (
+      <div className="w-full overflow-hidden rounded-xl bg-black">
+        <img src={thumb || src} alt={item.title} className="max-h-[380px] w-full object-contain" />
+      </div>
+    );
+  };
+
+  return (
+    <>
+      <section id="features" className="mx-auto max-w-6xl px-4 py-6">
+        <h2 className="font-display text-3xl font-semibold">Featured highlights</h2>
+        {!features.length && (
+          <p className="mt-3 text-slate-500">No highlights yet. The admin can add the first one.</p>
+        )}
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {features.map((f) => (
+            <HighlightCard
+              key={f._id}
+              item={f}
+              onOpen={(item, thumb) => setSelected({ ...item, _thumb: thumb })}
+            />
+          ))}
+        </div>
+      </section>
+
+      {selected && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4 backdrop-blur-sm"
+          onClick={() => setSelected(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={selected.title}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#36275f] bg-panel p-5 shadow-2xl"
+          >
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div>
+                {selected.badge && (
+                  <span className="rounded bg-hexa/15 px-2 py-0.5 text-xs font-semibold text-hexa">
+                    {selected.badge}
+                  </span>
+                )}
+                <h3 className="mt-1.5 font-display text-2xl font-bold text-white">
+                  {selected.title}
+                </h3>
+                {selected.createdAt && (
+                  <p className="mt-1 text-xs font-medium text-volt">
+                    {fmt ? fmt(selected.createdAt) : new Date(selected.createdAt).toLocaleString()}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                aria-label="Close popup"
+                className="rounded-lg border border-[#36275f] p-1.5 text-slate-300 hover:border-volt hover:text-volt"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {renderPopupMedia(selected, selected._thumb)}
+
+            {selected.description && (
+              <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-slate-300">
+                {selected.description}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function ReviewSection({ reviews, onAdded }) {
   const [f, setF] = useState({ name: "", rating: 5, text: "" }); const [err, setErr] = useState("");
   const send = async (e) => { e.preventDefault(); try { onAdded(await post("/api/reviews", f)); setF({ name: "", rating: 5, text: "" }); setErr(""); } catch (x) { setErr(x.message); } };
@@ -440,6 +692,9 @@ function MovingCar() {
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-40 overflow-hidden" aria-hidden="true">
       <div className="hero-road" />
-      <div className="drive absolute bottom-[33px] left-0"><CarRig className="hero-rig" /></div>
-    </div>);
+      <div className="drive absolute bottom-[33px] left-0">
+        <CarRig className="hero-rig origin-bottom scale-75 md:scale-90" />
+      </div>
+    </div>
+  );
 }
