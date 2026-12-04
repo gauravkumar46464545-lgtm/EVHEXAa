@@ -2,6 +2,13 @@ import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { db, isAdmin } from "@/lib/db";
 
+const DEFAULT_POPULAR_EVS = [
+  { brand: "TATA", model: "Tiago EV", price: 7.99, speed: 120, range: 315, badge: "Popular", photo: "" },
+  { brand: "TATA", model: "Punch EV", price: 9.99, speed: 140, range: 421, badge: "Popular", photo: "" },
+  { brand: "MG", model: "Comet EV", price: 6.99, speed: 100, range: 230, badge: "City EV", photo: "" },
+  { brand: "TATA", model: "Nexon EV", price: 12.49, speed: 150, range: 489, badge: "Bestseller", photo: "" },
+];
+
 const VehicleSchema = new mongoose.Schema(
   {
     brand: { type: String, required: true },
@@ -20,7 +27,11 @@ const Vehicle = mongoose.models.Vehicle || mongoose.model("Vehicle", VehicleSche
 export async function GET() {
   try {
     await db();
-    const list = await Vehicle.find().sort({ createdAt: -1 }).lean();
+    let list = await Vehicle.find().sort({ createdAt: 1 }).lean();
+    if (!list.length) {
+      await Vehicle.insertMany(DEFAULT_POPULAR_EVS);
+      list = await Vehicle.find().sort({ createdAt: 1 }).lean();
+    }
     return NextResponse.json(list);
   } catch (err) {
     return NextResponse.json({ error: err.message || "Failed to load vehicles" }, { status: 500 });
@@ -63,7 +74,16 @@ export async function PUT(req) {
     if (!_id) {
       return NextResponse.json({ error: "Vehicle ID is required" }, { status: 400 });
     }
-    const updated = await Vehicle.findByIdAndUpdate(_id, rest, { new: true }).lean();
+    const updated = await Vehicle.findByIdAndUpdate(
+      _id,
+      {
+        ...rest,
+        ...(rest.price !== undefined ? { price: Number(rest.price) || 0 } : {}),
+        ...(rest.speed !== undefined ? { speed: Number(rest.speed) || 0 } : {}),
+        ...(rest.range !== undefined ? { range: Number(rest.range) || 0 } : {}),
+      },
+      { new: true }
+    ).lean();
     if (!updated) {
       return NextResponse.json({ error: "Vehicle not found" }, { status: 404 });
     }
